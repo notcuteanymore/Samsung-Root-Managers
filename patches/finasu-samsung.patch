@@ -1,5 +1,5 @@
 diff --git a/kernel/Kbuild b/kernel/Kbuild
-index e98bfebf..a349b3f7 100644
+index 2d2a0498..a0859637 100644
 --- a/kernel/Kbuild
 +++ b/kernel/Kbuild
 @@ -1,5 +1,9 @@
@@ -12,7 +12,7 @@ index e98bfebf..a349b3f7 100644
  ifeq ($(CONFIG_KSU),y)
  ifneq ($(CONFIG_KALLSYMS_ALL),y)
  $(error Built-in KernelSU requires CONFIG_KALLSYMS_ALL=y for runtime data symbols such as sys_call_table)
-@@ -91,6 +95,18 @@ endif
+@@ -92,6 +96,18 @@ endif
  ifeq ($(CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER),y)
  ccflags-y += -DCONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=1
  endif
@@ -31,7 +31,7 @@ index e98bfebf..a349b3f7 100644
  endif
  
  ccflags-y += -I$(srctree)/security/selinux -I$(srctree)/security/selinux/include
-@@ -110,7 +126,7 @@ KSU_KERNEL_DIR := $(src)
+@@ -111,7 +127,7 @@ KSU_KERNEL_DIR := $(src)
  endif
  endif
  
@@ -689,7 +689,7 @@ index 00000000..0f3b562b
 +
 +#endif
 diff --git a/kernel/core/init.c b/kernel/core/init.c
-index e20383c0..2113d35e 100644
+index 50c87c69..6fefe11a 100644
 --- a/kernel/core/init.c
 +++ b/kernel/core/init.c
 @@ -30,6 +30,8 @@
@@ -701,7 +701,7 @@ index e20383c0..2113d35e 100644
  #include "ksu.h"
  #include "infra/file_wrapper.h"
  #include "selinux/selinux.h"
-@@ -148,16 +150,33 @@ int __init kernelsu_init(void)
+@@ -149,16 +151,33 @@ int __init kernelsu_init(void)
  
      pr_info("KernelSU version: %s\n", KSU_VERSION_FULL);
  
@@ -736,7 +736,7 @@ index e20383c0..2113d35e 100644
          return ret;
      }
  
-@@ -165,7 +184,6 @@ int __init kernelsu_init(void)
+@@ -166,7 +185,6 @@ int __init kernelsu_init(void)
      susfs_init();
  #endif
  
@@ -744,7 +744,7 @@ index e20383c0..2113d35e 100644
  #ifdef CONFIG_KSU_HOOK_SUSFS_INLINE
      ret = ksu_syscall_table_init();
      if (ret) {
-@@ -326,7 +344,9 @@ void __exit kernelsu_exit(void)
+@@ -329,7 +347,9 @@ void __exit kernelsu_exit(void)
      ksu_feature_exit();
      ksu_module_blacklist_exit();
  
@@ -756,7 +756,7 @@ index e20383c0..2113d35e 100644
  
  #if NEED_OWN_STACKPROTECTOR
 diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
-index c504ad6a..646bf254 100644
+index 5812fc93..2772b4eb 100644
 --- a/kernel/feature/selinux_hide.c
 +++ b/kernel/feature/selinux_hide.c
 @@ -23,6 +23,9 @@
@@ -769,7 +769,7 @@ index c504ad6a..646bf254 100644
  // security/selinux/include/security.h
  #include <security.h>
  #include <ss/context.h>
-@@ -122,7 +125,7 @@ static bool context_hook_installed, access_hook_installed;
+@@ -130,7 +133,7 @@ static bool context_hook_installed, access_hook_installed;
  #define ksu_task_security_struct cred_security_struct
  #endif
  
@@ -778,8 +778,8 @@ index c504ad6a..646bf254 100644
  {
  #ifdef KSU_SELINUX_HIDE_RUNTIME
      if (!READ_ONCE(ksu_selinux_hide_running) || current_uid().val < 10000) {
-@@ -161,7 +164,7 @@ out:
-     return length;
+@@ -195,7 +198,7 @@ static int resolve_access_context_sid(const char *scontext, u32 scontext_len, u3
+     return rc;
  }
  
 -ssize_t my_write_access(struct file *file, char *buf, size_t size)
@@ -787,17 +787,17 @@ index c504ad6a..646bf254 100644
  {
  #ifdef KSU_SELINUX_HIDE_RUNTIME
      if (!READ_ONCE(ksu_selinux_hide_running) || current_uid().val < 10000) {
-@@ -504,7 +507,7 @@ out:
+@@ -719,7 +722,7 @@ out:
  typedef int (*sel_open_handle_status_fn)(struct inode *inode, struct file *filp);
  static sel_open_handle_status_fn orig_sel_open_handle_status, *sel_open_handle_status_slot;
  static bool status_hook_installed;
 -static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
 +static int __nocfi my_sel_open_handle_status(struct inode *inode, struct file *filp)
  {
-     if (current_uid().val >= 10000 && READ_ONCE(ksu_selinux_hide_running)) {
-         void *data = fake_status;
-@@ -521,13 +524,196 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
-     return ret;
+     int ret = orig_sel_open_handle_status(inode, filp);
+     if (ret)
+@@ -739,13 +742,196 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
+     return 0;
  }
  
 +#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(__aarch64__)
@@ -994,7 +994,7 @@ index c504ad6a..646bf254 100644
  }
  #endif
  
-@@ -592,35 +778,53 @@ static int ksu_selinux_hide_enable()
+@@ -810,24 +996,32 @@ static int ksu_selinux_hide_enable()
  
      context_write = &selinux_write_op[SEL_CONTEXT];
      pr_info("selinux_hide: context_write: 0x%lx [%pSb]\n", (unsigned long)*context_write, *context_write);
@@ -1031,6 +1031,9 @@ index c504ad6a..646bf254 100644
          goto unhook;
      }
      access_hook_installed = true;
+@@ -856,13 +1050,23 @@ static int ksu_selinux_hide_enable()
+         }
+     }
  
 +#if defined(CONFIG_KSU_SAMSUNG_RKP) && defined(__aarch64__)
 +    ret = samsung_register_kprobe(&samsung_setprocattr_kprobe, selinux_setprocattr_hook.original,
@@ -1052,7 +1055,7 @@ index c504ad6a..646bf254 100644
      if (ret) {
          pr_err("selinux_hide: init: selinux_inode_setxattr_hook err: %d\n", ret);
          goto unhook;
-@@ -636,7 +840,23 @@ unhook:
+@@ -878,7 +1082,23 @@ unhook:
  
  static void ksu_selinux_hide_unhook()
  {
@@ -1077,7 +1080,7 @@ index c504ad6a..646bf254 100644
  #ifdef KSU_SELINUX_HIDE_RUNTIME
      ksu_lsm_unhook(&selinux_inode_setxattr_hook);
      if (context_hook_installed) {
-@@ -669,6 +889,7 @@ static void ksu_selinux_hide_unhook()
+@@ -921,6 +1141,7 @@ static void ksu_selinux_hide_unhook()
  #ifdef KSU_SELINUX_HIDE_RUNTIME
      ksu_lsm_unhook(&selinux_setprocattr_hook);
  #endif
@@ -1085,7 +1088,7 @@ index c504ad6a..646bf254 100644
  }
  
  static void ksu_selinux_hide_disable()
-@@ -745,11 +966,15 @@ static int __maybe_unused hook_selinux_status_open()
+@@ -997,11 +1218,15 @@ static int __maybe_unused hook_selinux_status_open()
          }
          sel_open_handle_status_slot = &ops->open;
      }
