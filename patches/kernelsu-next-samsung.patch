@@ -657,7 +657,7 @@ index 68e4c2da..ca44f37f 100644
  
  #if NEED_OWN_STACKPROTECTOR
 diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
-index a2c3505b..7682e1c6 100644
+index a2c3505b..139f0b5b 100644
 --- a/kernel/feature/selinux_hide.c
 +++ b/kernel/feature/selinux_hide.c
 @@ -37,6 +37,7 @@
@@ -737,25 +737,21 @@ index a2c3505b..7682e1c6 100644
  #endif
  }
  
-@@ -720,6 +729,7 @@ out:
+@@ -720,9 +729,12 @@ out:
  
  typedef int (*sel_open_handle_status_fn)(struct inode *inode, struct file *filp);
  static sel_open_handle_status_fn orig_sel_open_handle_status, *sel_open_handle_status_slot;
 +static sel_open_handle_status_fn callthru_sel_open_handle_status;
  static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
  {
-     int ret = READ_ONCE(orig_sel_open_handle_status)(inode, filp);
-@@ -734,7 +744,8 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
-         }
-     }
- 
--    if (static_branch_unlikely(&fake_status_initialize_key) && !fake_status) {
+-    int ret = READ_ONCE(orig_sel_open_handle_status)(inode, filp);
++    // Call through to the original. Under RKP the entry is branch-patched, so
++    // the raw orig_* pointer would re-enter the hook; callthru_* is the stub.
 +    int ret = callthru_sel_open_handle_status(inode, filp);
-+    if (static_branch_unlikely(&fake_status_initialize_key) && !ret && !fake_status) {
-         initialize_fake_status();
-     }
-     return 0;
-@@ -807,6 +818,10 @@ static int ksu_selinux_hide_enable()
+     if (ret)
+         return ret;
+ 
+@@ -807,6 +819,10 @@ static int ksu_selinux_hide_enable()
          pr_err("selinux_hide: init: patch_text context_write err: %d\n", ret);
          goto unhook;
      }
@@ -766,7 +762,7 @@ index a2c3505b..7682e1c6 100644
  
      access_write = &selinux_write_op[SEL_ACCESS];
      pr_info("selinux_hide: access_write: 0x%lx [%pSb]\n", (unsigned long)*access_write, *access_write);
-@@ -815,6 +830,8 @@ static int ksu_selinux_hide_enable()
+@@ -815,6 +831,8 @@ static int ksu_selinux_hide_enable()
          pr_err("selinux_hide: init: patch_text access_write err: %d\n", ret);
          goto unhook;
      }
@@ -775,7 +771,7 @@ index a2c3505b..7682e1c6 100644
  
      if (!sel_read_sidtab_hash_stats_slot) {
          struct file_operations *stats_ops = find_kernel_symbol_exact("sel_sidtab_hash_stats_ops");
-@@ -845,12 +862,18 @@ static int ksu_selinux_hide_enable()
+@@ -845,12 +863,18 @@ static int ksu_selinux_hide_enable()
          pr_err("selinux_hide: init: selinux_setprocattr_hook err: %d\n", ret);
          goto unhook;
      }
@@ -794,7 +790,7 @@ index a2c3505b..7682e1c6 100644
  
      return 0;
  
-@@ -862,17 +885,22 @@ unhook:
+@@ -862,17 +886,22 @@ unhook:
  static void ksu_selinux_hide_unhook()
  {
      int ret;
@@ -817,7 +813,7 @@ index a2c3505b..7682e1c6 100644
          if (ret) {
              pr_err("selinux_hide: exit: patch_text access_write err: %d\n", ret);
          }
-@@ -890,10 +918,13 @@ static void ksu_selinux_hide_unhook()
+@@ -890,10 +919,13 @@ static void ksu_selinux_hide_unhook()
      if (sel_open_handle_status_slot && *sel_open_handle_status_slot == my_sel_open_handle_status) {
          ret = ksu_patch_text(sel_open_handle_status_slot, &orig_sel_open_handle_status,
                               sizeof(orig_sel_open_handle_status), KSU_PATCH_TEXT_FLUSH_DCACHE);
@@ -831,7 +827,7 @@ index a2c3505b..7682e1c6 100644
      ksu_lsm_unhook(&selinux_setprocattr_hook);
  }
  
-@@ -981,7 +1012,11 @@ static void hook_selinux_status_open()
+@@ -981,7 +1013,11 @@ static void hook_selinux_status_open()
          sel_open_handle_status_slot = NULL;
          if (saved_orig)
              WRITE_ONCE(orig_sel_open_handle_status, NULL);
