@@ -37,7 +37,7 @@ env:
   # Must stay in sync with the base that patches/kernelsu-next-samsung.patch
   # applies onto (targets.json kernelsu-next.patch_base), or prepare_source
   # rejects the patch here even while the manager build succeeds.
-  SUSFS_SOURCE_SHA: 27f6c02a92446178d48e685abb76899e4be0562d
+  SUSFS_SOURCE_SHA: 5f62366c8d74fafea80c6911068fdc37b1cc7312
 
 jobs:
   meta:

@@ -8,7 +8,7 @@
       "upstream_branch": "dev",
       "mirror_branch": "upstream-kernelsu-next",
       "patch": "patches/kernelsu-next-samsung.patch",
-      "patch_base": "27f6c02a92446178d48e685abb76899e4be0562d",
+      "patch_base": "5f62366c8d74fafea80c6911068fdc37b1cc7312",
       "keystore": "keystores/kernelsu-next.jks",
       "keystore_password": "samsung-ksunext",
       "key_alias": "ksunext",
@@ -23,7 +23,7 @@
       "upstream_branch": "main",
       "mirror_branch": "upstream-bakasu",
       "patch": "patches/bakasu-samsung.patch",
-      "patch_base": "7b65bde0710b5e7c6f755545cb15a4abd417f3a8",
+      "patch_base": "4ccbfff022d30158990098e915066f10dc273534",
       "keystore": "keystores/bakasu.jks",
       "keystore_password": "samsung-bakasu",
       "key_alias": "bakasu",
@@ -31,7 +31,7 @@
       "build_workflow": ".github/workflows/build-bakasu.yml",
       "cert_replace": [
         {
-          "file": "manager/app/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt",
+          "file": "manager/common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt",
           "old": "size: 0x307, hash: 4fb9754b5d8721499b229a47a9a0f80a52f180a81fef8fcb474066840d13641c",
           "new": "size: {CERT_SIZE_HEX}, hash: {CERT_HASH}"
         }
@@ -44,7 +44,7 @@
       "upstream_branch": "master",
       "mirror_branch": "upstream-finasu",
       "patch": "patches/finasu-samsung.patch",
-      "patch_base": "2021267c6a532ebe46354cfeb6211baf15919d13",
+      "patch_base": "28f435b1557d367438de92de08548660332f9ad0",
       "keystore": "keystores/finasu.jks",
       "keystore_password": "samsung-finasu",
       "key_alias": "finasu",
