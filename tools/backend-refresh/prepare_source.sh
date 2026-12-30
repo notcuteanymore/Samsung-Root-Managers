@@ -22,7 +22,8 @@
 #
 # --sed-cert FILE: inside FILE, replace the stock fork signing-cert marker
 #   'size: 0x307, hash: 4fb9...641c' with this backend's real cert marker
-#   'size: 0x<NEW>, hash: <NEW>'. Used by BakaSU's KsuCli isOfficialSignature().
+#   'size: 0x<NEW>, hash: <NEW>'. Optional; KernelSU official uses
+#   KSU_EXPECTED_SIZE/HASH from Kbuild instead.
 #
 # On success it writes KEY=VALUE pairs to stdout and, when $GITHUB_OUTPUT is
 # set, appends them there too:
@@ -35,8 +36,7 @@ DRIVER_EXTRA="0"
 SKIP_SIGNING="0"
 SED_CERT_FILES=()
 
-# The stock fork marker these patches historically embed; swapped for the
-# backend's own cert so the two managers never collide (see project history).
+# Stock fork signing-cert marker used by optional --sed-cert replacements.
 STOCK_MARKER='size: 0x307, hash: 4fb9754b5d8721499b229a47a9a0f80a52f180a81fef8fcb474066840d13641c'
 
 while [ $# -gt 0 ]; do

@@ -52,7 +52,7 @@ def read_state(backend_id: str) -> str:
 
 
 def parse_pins(spec: str) -> dict:
-    """'kernelsu-next=abc123,bakasu=def456' -> {id: sha}"""
+    """'kernelsu=abc123' -> {id: sha}"""
     pins = {}
     for part in filter(None, (p.strip() for p in spec.split(","))):
         bid, _, sha = part.partition("=")

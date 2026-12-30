@@ -2,25 +2,23 @@
 #
 # collect_assets.sh PREFIX DL_DIR OUT_DIR
 #
-# Flattens the artifacts downloaded from a backend build (all named PREFIX-*)
+# Flattens the artifacts downloaded from the KernelSU build (all named PREFIX-*)
 # into OUT_DIR as clean, uploadable release assets, EXCLUDING any run/CI logs or
 # gradle mapping files. Writes OUT_DIR/SHA256SUMS and prints the asset basenames
 # (one per line) to stdout for the state file.
 #
-#   PREFIX = ksun | baka
+#   PREFIX = ksu
 #   DL_DIR = directory holding the downloaded artifact folders
 #   OUT_DIR= where to assemble the final assets
 set -euo pipefail
 PREFIX="$1"; DL="$2"; OUT="$3"
 mkdir -p "$OUT"
 
-# 1) Manager APK(s): the normal release-signed manager, plus (when present) the
-#    opt-in me.weishu.kernelsu AOSP-testkey variant (basename carries _weishu, so
-#    it never collides with the normal APK).
-for d in "$DL/${PREFIX}-manager-apk" "$DL/${PREFIX}-manager-apk-weishu"; do
-  [ -d "$d" ] || continue
+# 1) Manager APK (signed with this repository's certificate).
+d="$DL/${PREFIX}-manager-apk"
+if [ -d "$d" ]; then
   find "$d" -name '*.apk' -exec cp -f {} "$OUT/" \; 2>/dev/null || true
-done
+fi
 
 # 2) ksud binaries, one per target triple -> ksud-<triple>
 for d in "$DL/${PREFIX}-ksud-"*; do

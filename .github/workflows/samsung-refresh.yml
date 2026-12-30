@@ -1,10 +1,10 @@
-name: Samsung backend refresh
+name: Samsung KernelSU refresh
 
-# Daily: check upstream KernelSU-Next and BakaSU. For each backend that moved,
-# mirror upstream into upstream-<backend>, rebuild the Galaxy S26 Ultra manager
-# (+ ksud + .ko) with its own signing cert, and update that backend's rolling
-# release. If nothing moved, only the "last successful run" timestamp in each
-# release is refreshed. If only one moved, only that one's release is touched.
+# Daily: check upstream KernelSU. If it moved, mirror upstream into
+# upstream-kernelsu, rebuild the S26 Ultra manager (+ ksud + .ko) with this
+# repository's signing certificate, and update the kernelsu-samsung rolling
+# release. If nothing moved, only the "last successful run" timestamp in the
+# release is refreshed.
 
 on:
   schedule:
@@ -12,22 +12,22 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Force a rebuild regardless of upstream: "", "all", "kernelsu-next", "bakasu", or "finasu"'
+        description: 'Force a rebuild regardless of upstream: "", "all", or "kernelsu"'
         required: false
         default: ''
         type: string
       only:
-        description: '(watcher) Only these backends may rebuild, e.g. "kernelsu-next" — blank = all'
+        description: '(watcher) Only these backends may rebuild, e.g. "kernelsu" — blank = all'
         required: false
         default: ''
         type: string
       pin:
-        description: '(watcher) Build exact commits, e.g. "kernelsu-next=<sha>" — blank = current HEAD'
+        description: '(watcher) Build exact commits, e.g. "kernelsu=<sha>" — blank = current HEAD'
         required: false
         default: ''
         type: string
       susfs_only:
-        description: 'Only (re)build the shared SusFS guard module and attach it to all releases — skip manager rebuilds'
+        description: 'Only (re)build the shared SusFS guard module and attach it to the release — skip manager rebuild'
         required: false
         default: 'false'
         type: string
@@ -44,13 +44,9 @@ jobs:
   detect:
     runs-on: ubuntu-latest
     outputs:
-      kernelsu_next_changed: ${{ steps.d.outputs.kernelsu_next_changed }}
-      kernelsu_next_sha:     ${{ steps.d.outputs.kernelsu_next_sha }}
-      bakasu_changed:        ${{ steps.d.outputs.bakasu_changed }}
-      bakasu_sha:            ${{ steps.d.outputs.bakasu_sha }}
-      finasu_changed:        ${{ steps.d.outputs.finasu_changed }}
-      finasu_sha:            ${{ steps.d.outputs.finasu_sha }}
-      any_changed:           ${{ steps.d.outputs.any_changed }}
+      kernelsu_changed: ${{ steps.d.outputs.kernelsu_changed }}
+      kernelsu_sha:     ${{ steps.d.outputs.kernelsu_sha }}
+      any_changed:      ${{ steps.d.outputs.any_changed }}
     steps:
       - uses: actions/checkout@v7
       - name: Detect upstream changes
@@ -97,156 +93,68 @@ jobs:
             git -C up push -f "$push_url" "_mirror:refs/heads/$3" \
               || echo "::warning::mirror of $3 skipped (push blocked); upstream commit still recorded in state"
           }
-          mirror KernelSU-Next/KernelSU-Next dev  upstream-kernelsu-next \
-            "${{ steps.d.outputs.kernelsu_next_sha }}" "${{ steps.d.outputs.kernelsu_next_changed }}" \
-            || echo "::warning::kernelsu-next mirror step errored; continuing"
-          mirror Baka-SU/BakaSU main  upstream-bakasu \
-            "${{ steps.d.outputs.bakasu_sha }}" "${{ steps.d.outputs.bakasu_changed }}" \
-            || echo "::warning::bakasu mirror step errored; continuing"
-          mirror LyraVoid/FinaSU master  upstream-finasu \
-            "${{ steps.d.outputs.finasu_sha }}" "${{ steps.d.outputs.finasu_changed }}" \
-            || echo "::warning::finasu mirror step errored; continuing"
+          mirror tiann/KernelSU main upstream-kernelsu \
+            "${{ steps.d.outputs.kernelsu_sha }}" "${{ steps.d.outputs.kernelsu_changed }}" \
+            || echo "::warning::kernelsu mirror step errored; continuing"
           echo "mirror step done"
 
   # =========================================================================
-  build-kernelsu-next:
+  build-kernelsu:
     needs: detect
-    if: needs.detect.outputs.kernelsu_next_changed == 'true' && inputs.susfs_only != 'true'
-    uses: ./.github/workflows/build-kernelsu-next.yml
+    if: needs.detect.outputs.kernelsu_changed == 'true' && inputs.susfs_only != 'true'
+    uses: ./.github/workflows/build-kernelsu.yml
     with:
-      upstream_sha: ${{ needs.detect.outputs.kernelsu_next_sha }}
+      upstream_sha: ${{ needs.detect.outputs.kernelsu_sha }}
 
-  build-bakasu:
-    needs: detect
-    if: needs.detect.outputs.bakasu_changed == 'true' && inputs.susfs_only != 'true'
-    uses: ./.github/workflows/build-bakasu.yml
-    with:
-      upstream_sha: ${{ needs.detect.outputs.bakasu_sha }}
-
-  build-finasu:
-    needs: detect
-    if: needs.detect.outputs.finasu_changed == 'true' && inputs.susfs_only != 'true'
-    uses: ./.github/workflows/build-finasu.yml
-    with:
-      upstream_sha: ${{ needs.detect.outputs.finasu_sha }}
-
-  # Shared, fork-agnostic SusFS guard module. Built once when anything rebuilds
-  # (or on a susfs_only dispatch) and attached to all three releases below.
+  # Shared SusFS guard module. Built once when the manager rebuilds (or on a
+  # susfs_only dispatch) and attached to the release below.
   build-susfs-guard:
     needs: detect
     if: needs.detect.outputs.any_changed == 'true' || inputs.susfs_only == 'true'
     uses: ./.github/workflows/build-susfs-guard.yml
 
   # =========================================================================
-  release-kernelsu-next:
-    needs: [detect, build-kernelsu-next]
-    if: needs.detect.outputs.kernelsu_next_changed == 'true' && needs.build-kernelsu-next.result == 'success'
+  release-kernelsu:
+    needs: [detect, build-kernelsu]
+    if: needs.detect.outputs.kernelsu_changed == 'true' && needs.build-kernelsu.result == 'success'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: kernelsu-next-samsung
-      TITLE: KernelSU Next (Samsung)
-      STATE: state/kernelsu-next.json
+      TAG: kernelsu-samsung
+      TITLE: KernelSU (Samsung)
+      STATE: state/kernelsu.json
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
-        with: { pattern: ksun-*, path: dl }
+        with: { pattern: ksu-*, path: dl }
       - name: Collect release assets
         run: |
-          tools/backend-refresh/collect_assets.sh ksun dl release-assets | tee assets.txt
+          tools/backend-refresh/collect_assets.sh ksu dl release-assets | tee assets.txt
       - name: Update state + render notes
         run: |
           python3 tools/backend-refresh/update_state.py --state "$STATE" --mode rebuild \
-            --field last_built_sha=${{ needs.detect.outputs.kernelsu_next_sha }} \
-            --field last_built_short=${{ needs.build-kernelsu-next.outputs.upstream_short }} \
-            --field driver_version=${{ needs.build-kernelsu-next.outputs.driver_version }} \
-            --field uapi_version=${{ needs.build-kernelsu-next.outputs.uapi_version }} \
-            --field version_name=${{ needs.build-kernelsu-next.outputs.version_name }} \
-            --field manager_version_code=${{ needs.build-kernelsu-next.outputs.driver_version }} \
-            --field cert_size_hex=${{ needs.build-kernelsu-next.outputs.cert_size_hex }} \
-            --field cert_hash=${{ needs.build-kernelsu-next.outputs.cert_hash }} \
+            --field last_built_sha=${{ needs.detect.outputs.kernelsu_sha }} \
+            --field last_built_short=${{ needs.build-kernelsu.outputs.upstream_short }} \
+            --field driver_version=${{ needs.build-kernelsu.outputs.driver_version }} \
+            --field uapi_version=${{ needs.build-kernelsu.outputs.uapi_version }} \
+            --field version_name=${{ needs.build-kernelsu.outputs.version_name }} \
+            --field manager_version_code=${{ needs.build-kernelsu.outputs.driver_version }} \
+            --field cert_size_hex=${{ needs.build-kernelsu.outputs.cert_size_hex }} \
+            --field cert_hash=${{ needs.build-kernelsu.outputs.cert_hash }} \
             --assets-file assets.txt
           python3 tools/backend-refresh/render_release_notes.py "$STATE" > notes.md
       - name: Publish rolling release
         run: tools/backend-refresh/publish_release.sh "$TAG" "$TITLE" release-assets notes.md
       - uses: actions/upload-artifact@v7
-        with: { name: state-kernelsu-next, path: state/kernelsu-next.json }
-
-  release-bakasu:
-    needs: [detect, build-bakasu]
-    if: needs.detect.outputs.bakasu_changed == 'true' && needs.build-bakasu.result == 'success'
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: bakasu-samsung
-      TITLE: BakaSU (Samsung)
-      STATE: state/bakasu.json
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
-        with: { pattern: baka-*, path: dl }
-      - name: Collect release assets
-        run: |
-          tools/backend-refresh/collect_assets.sh baka dl release-assets | tee assets.txt
-      - name: Update state + render notes
-        run: |
-          python3 tools/backend-refresh/update_state.py --state "$STATE" --mode rebuild \
-            --field last_built_sha=${{ needs.detect.outputs.bakasu_sha }} \
-            --field last_built_short=${{ needs.build-bakasu.outputs.upstream_short }} \
-            --field driver_version=${{ needs.build-bakasu.outputs.driver_version }} \
-            --field uapi_version=${{ needs.build-bakasu.outputs.uapi_version }} \
-            --field version_name=${{ needs.build-bakasu.outputs.version_name }} \
-            --field manager_version_code=${{ needs.build-bakasu.outputs.driver_version }} \
-            --field cert_size_hex=${{ needs.build-bakasu.outputs.cert_size_hex }} \
-            --field cert_hash=${{ needs.build-bakasu.outputs.cert_hash }} \
-            --assets-file assets.txt
-          python3 tools/backend-refresh/render_release_notes.py "$STATE" > notes.md
-      - name: Publish rolling release
-        run: tools/backend-refresh/publish_release.sh "$TAG" "$TITLE" release-assets notes.md
-      - uses: actions/upload-artifact@v7
-        with: { name: state-bakasu, path: state/bakasu.json }
-
-  release-finasu:
-    needs: [detect, build-finasu]
-    if: needs.detect.outputs.finasu_changed == 'true' && needs.build-finasu.result == 'success'
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: finasu-samsung
-      TITLE: FinaSU (Samsung)
-      STATE: state/finasu.json
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
-        with: { pattern: fina-*, path: dl }
-      - name: Collect release assets
-        run: |
-          tools/backend-refresh/collect_assets.sh fina dl release-assets | tee assets.txt
-      - name: Update state + render notes
-        run: |
-          python3 tools/backend-refresh/update_state.py --state "$STATE" --mode rebuild \
-            --field last_built_sha=${{ needs.detect.outputs.finasu_sha }} \
-            --field last_built_short=${{ needs.build-finasu.outputs.upstream_short }} \
-            --field driver_version=${{ needs.build-finasu.outputs.driver_version }} \
-            --field uapi_version=${{ needs.build-finasu.outputs.uapi_version }} \
-            --field version_name=${{ needs.build-finasu.outputs.version_name }} \
-            --field manager_version_code=${{ needs.build-finasu.outputs.driver_version }} \
-            --field cert_size_hex=${{ needs.build-finasu.outputs.cert_size_hex }} \
-            --field cert_hash=${{ needs.build-finasu.outputs.cert_hash }} \
-            --assets-file assets.txt
-          python3 tools/backend-refresh/render_release_notes.py "$STATE" > notes.md
-      - name: Publish rolling release
-        run: tools/backend-refresh/publish_release.sh "$TAG" "$TITLE" release-assets notes.md
-      - uses: actions/upload-artifact@v7
-        with: { name: state-finasu, path: state/finasu.json }
+        with: { name: state-kernelsu, path: state/kernelsu.json }
 
   # =========================================================================
-  # Attach the shared SusFS guard module to every backend release that exists.
-  # Runs after the release jobs (publish_release wipes assets, so the guard must
-  # be uploaded last) and is best-effort: a guard build failure never blocks a
+  # Attach the shared SusFS guard module to the release that exists.
+  # Runs after the release job (publish_release wipes assets, so the guard must
+  # be uploaded last) and is best-effort: a guard build failure never blocks the
   # manager release, it just leaves this step skipped.
   attach-susfs:
-    needs: [build-susfs-guard, release-kernelsu-next, release-bakasu, release-finasu]
+    needs: [build-susfs-guard, release-kernelsu]
     if: always() && needs.build-susfs-guard.result == 'success'
     runs-on: ubuntu-latest
     env:
@@ -255,12 +163,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with: { name: susfs-guard-module, path: susfs }
-      - name: Attach guard module to all backend releases
+      - name: Attach guard module to the release
         run: |
           set -uo pipefail
           ZIP=susfs/susfs-guard-autoload.zip
           [ -f "$ZIP" ] || { echo "::error::guard module artifact missing"; exit 1; }
-          for TAG in kernelsu-next-samsung bakasu-samsung finasu-samsung; do
+          for TAG in kernelsu-samsung; do
             if gh release view "$TAG" >/dev/null 2>&1; then
               gh release upload "$TAG" "$ZIP" --clobber && echo "attached guard module to $TAG"
             else
@@ -277,7 +185,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      - name: Refresh "last successful run" timestamp in both releases
+      - name: Refresh "last successful run" timestamp in the release
         run: |
           beat() { # tag state
             python3 tools/backend-refresh/update_state.py --state "$2" --mode heartbeat
@@ -289,19 +197,13 @@ jobs:
               echo "heartbeat: release $1 does not exist yet; nothing to update"
             fi
           }
-          beat kernelsu-next-samsung state/kernelsu-next.json
-          beat bakasu-samsung        state/bakasu.json
-          beat finasu-samsung        state/finasu.json
+          beat kernelsu-samsung state/kernelsu.json
       - uses: actions/upload-artifact@v7
-        with: { name: state-kernelsu-next, path: state/kernelsu-next.json }
-      - uses: actions/upload-artifact@v7
-        with: { name: state-bakasu, path: state/bakasu.json }
-      - uses: actions/upload-artifact@v7
-        with: { name: state-finasu, path: state/finasu.json }
+        with: { name: state-kernelsu, path: state/kernelsu.json }
 
   # =========================================================================
   persist-state:
-    needs: [detect, release-kernelsu-next, release-bakasu, release-finasu, heartbeat]
+    needs: [detect, release-kernelsu, heartbeat]
     if: always() && needs.detect.result == 'success'
     runs-on: ubuntu-latest
     steps:

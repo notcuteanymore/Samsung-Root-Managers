@@ -62,39 +62,19 @@ def md(s: Path) -> str:
     lines.append("### Which manager APK to install")
     lines.append("")
     lines.append(
-        "Two manager APKs are attached for each build:"
-    )
-    lines.append("")
-    lines.append(
-        "- **Normally-signed** (e.g. `*_universal.apk`, no `_weishu` suffix) — "
-        "the standard build, signed with this manager's own certificate. Install "
-        "this if your kernel-side KernelSU/driver is this manager's own module."
-    )
-    lines.append(
-        "- **`me.weishu.kernelsu` variant** (`*_weishu.apk`) — the same app rebuilt "
-        "with application ID `me.weishu.kernelsu` and signed with the public AOSP "
-        "test key (cert sha256 `a40da80a…`). Install **this one instead** if you "
-        "gain root through a loader that stages OneSU's kernel module (e.g. "
-        "**1Root**): that module only grants (\"crowns\") a manager whose package "
-        "is `me.weishu.kernelsu` **and** whose signature is the AOSP test key, so "
-        "the normally-signed build shows up as *Not installed* under it."
-    )
-    lines.append("")
-    lines.append(
-        "> Only one app with the package `me.weishu.kernelsu` can exist on a device "
-        "at a time. The `_weishu` builds of the different managers — and OneSU's own "
-        "manager — are therefore mutually exclusive; pick one manager per device. "
-        "The AOSP test key is public, so a `_weishu` APK is **not** uniquely yours; "
-        "anyone can produce an identically-signed build."
+        "This release carries a single manager APK, signed with this repository's "
+        "own certificate (matching the kernel module built here). KernelSU's "
+        "official package name is `me.weishu.kernelsu`, so it cannot coexist "
+        "with other managers' `me.weishu.kernelsu` variants or with OneSU's own "
+        "manager; uninstall those first."
     )
     lines.append("")
     lines.append("### Install (Galaxy S26 Ultra)")
     lines.append("")
     lines.append(
-        "1. Download the `arm64-v8a` manager APK below — the `_weishu` one for the "
-        "OneSU/1Root path, otherwise the normally-signed one (see above) — and "
-        "install it (uninstall any prior copy of this manager first — the signing "
-        "key differs from upstream, so Android will reject an in-place update)."
+        "1. Download the `arm64-v8a` manager APK below and install it. Uninstall "
+        "any prior copy of this manager first — the signing key differs from "
+        "upstream, so Android will reject an in-place update."
     )
     lines.append(
         "2. Load the matching `android16-6.12_kernelsu.ko` late (e.g. DirtyFrag), "
@@ -104,30 +84,28 @@ def md(s: Path) -> str:
     lines.append(
         "3. *(Optional)* For SusFS, install `susfs-guard-autoload.zip` (attached "
         "to this release) from the manager's **Install from storage**, enable it, "
-        "and fully reboot. The same fork-agnostic module works under all three "
-        "managers."
+        "and fully reboot."
     )
     lines.append("")
     lines.append("### Notes")
     lines.append("")
     lines.append(
-        "- Each manager in this repository is signed with its **own** distinct "
-        "certificate on purpose, so several can be registered as dynamic managers "
-        "at once without a signature collision."
+        "- This manager is signed with its **own** distinct certificate on "
+        "purpose, so its kernel module only trusts builds from this repository."
     )
     lines.append(
-        "- `susfs-guard-autoload.zip` loads the fork-agnostic SusFS guard LKM for "
-        "your KMI; its enable/disable toggle controls auto-loading each root "
-        "session. On a locked Samsung bootloader, mount/stat hiding and "
-        "symbol/cmdline spoofing work, while SUS-path visibility and priority-UID "
-        "filtering stay blocked by RKP."
+        "- `susfs-guard-autoload.zip` loads the SusFS guard LKM matching your KMI; "
+        "its enable/disable toggle controls auto-loading each root session. On a "
+        "locked Samsung bootloader, mount/stat hiding and symbol/cmdline spoofing "
+        "work, while SUS-path visibility and priority-UID filtering stay blocked "
+        "by RKP."
     )
     lines.append(
         "- These are automated builds. They are **not** hardware-validated by CI; "
         "the on-device result is your responsibility."
     )
     lines.append("")
-    lines.append("_Generated automatically by the Samsung backend-refresh workflow._")
+    lines.append("_Generated automatically by the Samsung KernelSU refresh workflow._")
     return "\n".join(lines) + "\n"
 
 
