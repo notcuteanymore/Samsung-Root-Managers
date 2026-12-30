@@ -1,0 +1,379 @@
+name: Build KernelSU (Samsung)
+
+# Reusable build for the official KernelSU (tiann/KernelSU) manager with Galaxy
+# S26 Ultra (KDP/RKP/DEFEX late-load) compatibility. Mirrors KernelSU's own CI
+# (DDK LKM + ksuinit + ksud + gradle + repack_apk.py v2-only resign), but
+# re-materializes fresh upstream @ inputs.upstream_sha, re-applies this repo's
+# Samsung patch set, and signs with this repository's own certificate.
+#
+# All artifacts are prefixed `ksu-` for the orchestrator's asset collector.
+
+on:
+  workflow_call:
+    inputs:
+      upstream_sha:
+        description: 'Upstream KernelSU commit to build'
+        required: true
+        type: string
+    outputs:
+      driver_version: { value: "${{ jobs.meta.outputs.driver_version }}" }
+      uapi_version:   { value: "${{ jobs.meta.outputs.uapi_version }}" }
+      version_name:   { value: "${{ jobs.meta.outputs.version_name }}" }
+      upstream_short: { value: "${{ jobs.meta.outputs.upstream_short }}" }
+      cert_size_hex:  { value: "${{ jobs.meta.outputs.cert_size_hex }}" }
+      cert_hash:      { value: "${{ jobs.meta.outputs.cert_hash }}" }
+  workflow_dispatch:
+    inputs:
+      upstream_sha:
+        description: 'Upstream KernelSU commit to build (blank = main HEAD)'
+        required: false
+        type: string
+        default: ''
+
+env:
+  UPSTREAM_REPO: tiann/KernelSU
+  UPSTREAM_BRANCH: main
+  PATCH: patches/kernelsu-samsung.patch
+  KEYSTORE: keystores/kernelsu.jks
+  STOREPASS: samsung-kernelsu
+  KEY_ALIAS: kernelsu
+  # Keep in sync with tiann/KernelSU's ddk-lkm.yml (images tagged <kmi>-<date>).
+  DDK_RELEASE: '20261202'
+  # The SusFS guard LKM is maintained upstream in KernelSU-Next; the shared
+  # build below uses the same pinned source + patch as build-susfs-guard.yml.
+  SUSFS_SOURCE_REPO: KernelSU-Next/KernelSU-Next
+  SUSFS_SOURCE_SHA: 5f62366c8d74fafea80c6911068fdc37b1cc7312
+  SUSFS_PATCH: patches/susfs-guard-samsung.patch
+
+jobs:
+  # ---- resolve SHA + version/cert metadata (one authoritative source) --------
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      upstream_sha:   ${{ steps.sha.outputs.sha }}
+      upstream_short: ${{ steps.p.outputs.upstream_short }}
+      driver_version: ${{ steps.p.outputs.driver_version }}
+      uapi_version:   ${{ steps.p.outputs.uapi_version }}
+      version_name:   ${{ steps.p.outputs.version_name }}
+      cert_size_hex:  ${{ steps.p.outputs.cert_size_hex }}
+      cert_hash:      ${{ steps.p.outputs.cert_hash }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Resolve SHA
+        id: sha
+        run: |
+          SHA="${{ inputs.upstream_sha }}"
+          if [ -z "$SHA" ]; then
+            SHA=$(git ls-remote "https://github.com/$UPSTREAM_REPO" "refs/heads/$UPSTREAM_BRANCH" | awk '{print $1}')
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Building $UPSTREAM_REPO @ $SHA"
+      - name: Prepare source (metadata + cert)
+        id: p
+        run: |
+          tools/backend-refresh/prepare_source.sh \
+            --repo "$UPSTREAM_REPO" --sha "${{ steps.sha.outputs.sha }}" \
+            --patch "$PATCH" --keystore "$KEYSTORE" --storepass "$STOREPASS" --alias "$KEY_ALIAS" \
+            --driver-extra 0 --out src
+
+  # ---- kernelsu.ko per KMI (aarch64 + x86_64), Samsung compat on aarch64 ------
+  lkm:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        kmi: [android12-5.10, android13-5.10, android13-5.15, android14-5.15, android14-6.1, android15-6.6, android16-6.12, android17-6.18-kg5, android17-6.18-kg6]
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ylarod/ddk-min:${{ matrix.kmi }}-20261202
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+      - name: Materialize source
+        run: |
+          tools/backend-refresh/prepare_source.sh \
+            --repo "$UPSTREAM_REPO" --sha "${{ needs.meta.outputs.upstream_sha }}" \
+            --patch "$PATCH" --skip-signing --out src
+      - name: Build kernelsu.ko (aarch64, Samsung compat)
+        run: |
+          cd src/kernel
+          CONFIG_KSU=m CC=clang make \
+            KSU_EXPECTED_SIZE=${{ needs.meta.outputs.cert_size_hex }} \
+            KSU_EXPECTED_HASH=${{ needs.meta.outputs.cert_hash }}
+          OUT=/github/workspace/out/aarch64; mkdir -p "$OUT"
+          cp kernelsu.ko "$OUT/${{ matrix.kmi }}_kernelsu.ko"
+          llvm-strip -d "$OUT/${{ matrix.kmi }}_kernelsu.ko"
+          ls -la "$OUT"
+      - name: Upload aarch64 ksu ko
+        uses: actions/upload-artifact@v7
+        with:
+          name: ksu-aarch64-${{ matrix.kmi }}-lkm
+          path: /github/workspace/out/aarch64/${{ matrix.kmi }}_kernelsu.ko
+          if-no-files-found: error
+      - name: Build kernelsu.ko (x86_64)
+        run: |
+          cd src/kernel
+          make clean
+          mkdir -p /opt/ddk/kdir-x64
+          unset ARCH CROSS_COMPILE
+          export ARCH=x86_64
+          # Generation-split KMIs (e.g. android17-6.18-kg6) select the ddk image;
+          # inside it the source tree is named after the plain KMI.
+          kmi=${{ matrix.kmi }}
+          kmi=${kmi%-kg*}
+          pushd /opt/ddk/src/$kmi
+          export KDIR=/opt/ddk/kdir-x64/$kmi
+          MODPOST=scripts/mod/modpost.c
+          sed -i -E 's/^([[:space:]]*)check_exports\(mod\);/\1\/\/ check_exports(mod);/' "$MODPOST" || true
+          sed -i -E 's/^([[:space:]]*)s->module = exp->module;/\1\/\/ s->module = exp->module;/' "$MODPOST" || true
+          sed -i 's/^static void check_exports(/static void __attribute__((unused)) check_exports(/' "$MODPOST" || true
+          sed -i 's/__version_ext_names\\") =\\n/__version_ext_names\\") = \\"\\"\\n/' "$MODPOST" || true
+          make O=$KDIR gki_defconfig
+          scripts/config --file $KDIR/.config -d LTO_CLANG -e LTO_NONE -d LTO_CLANG_THIN -d LTO_CLANG_FULL -d THINLTO
+          if [ "$kmi" == "android16-6.12" ] || [ "$kmi" == "android17-6.18" ]; then
+            scripts/config --file $KDIR/.config -e CONFIG_CFI_ICALL_NORMALIZE_INTEGERS
+          fi
+          make O=$KDIR modules_prepare
+          make O=$KDIR security/selinux/built-in.a
+          popd
+          MDIR=$(realpath .)
+          if [ "$kmi" == "android17-6.18" ]; then
+            make -C $KDIR M=$MDIR MO=$MDIR compile_commands.json modules CONFIG_KSU=m CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=y \
+              KSU_EXPECTED_SIZE=${{ needs.meta.outputs.cert_size_hex }} KSU_EXPECTED_HASH=${{ needs.meta.outputs.cert_hash }}
+          else
+            make -C $KDIR M=$MDIR src=$MDIR compile_commands.json modules CONFIG_KSU=m CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=y \
+              KSU_EXPECTED_SIZE=${{ needs.meta.outputs.cert_size_hex }} KSU_EXPECTED_HASH=${{ needs.meta.outputs.cert_hash }}
+          fi
+          OUT=/github/workspace/out/x86_64; mkdir -p "$OUT"
+          cp kernelsu.ko "$OUT/${{ matrix.kmi }}_kernelsu.ko"
+          llvm-strip -d "$OUT/${{ matrix.kmi }}_kernelsu.ko"
+      - name: Upload x86_64 ksu ko
+        uses: actions/upload-artifact@v7
+        with:
+          name: ksu-x86_64-${{ matrix.kmi }}-lkm
+          path: /github/workspace/out/x86_64/${{ matrix.kmi }}_kernelsu.ko
+          if-no-files-found: error
+
+  # ---- susfs_guard_lkm.ko per KMI (aarch64) ----------------------------------
+  lkm-susfs:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        kmi: [android12-5.10, android13-5.10, android13-5.15, android14-5.15, android14-6.1, android15-6.6, android16-6.12, android17-6.18]
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ylarod/ddk-min:${{ matrix.kmi }}-20260828
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+      - name: Materialize guard source
+        run: |
+          tools/backend-refresh/prepare_source.sh \
+            --repo "$SUSFS_SOURCE_REPO" --sha "$SUSFS_SOURCE_SHA" \
+            --patch "$SUSFS_PATCH" --skip-signing --out src
+      - name: Build susfs_guard_lkm.ko
+        run: |
+          set -e
+          [ -n "$KDIR" ] && [ -f "$KDIR/Makefile" ] || { echo "::error::KDIR not prepared"; exit 1; }
+          cd src/kernel/susfs
+          make -k -C "$KDIR" M="$PWD" ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 modules -j"$(nproc)"
+          [ -f susfs_guard_lkm.ko ] || { echo "::error::susfs_guard_lkm.ko missing"; exit 1; }
+          OUT=/github/workspace/out/aarch64; mkdir -p "$OUT"
+          cp susfs_guard_lkm.ko "$OUT/${{ matrix.kmi }}_susfs_guard_lkm.ko"
+          llvm-strip -d "$OUT/${{ matrix.kmi }}_susfs_guard_lkm.ko"
+      - name: Upload susfs ko
+        uses: actions/upload-artifact@v7
+        with:
+          name: ksu-aarch64-${{ matrix.kmi }}-susfs-lkm
+          path: /github/workspace/out/aarch64/${{ matrix.kmi }}_susfs_guard_lkm.ko
+          if-no-files-found: error
+
+  # ---- ksuinit (aarch64 / x86_64 / riscv64) ----------------------------------
+  ksuinit:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Materialize source
+        run: |
+          tools/backend-refresh/prepare_source.sh \
+            --repo "$UPSTREAM_REPO" --sha "${{ needs.meta.outputs.upstream_sha }}" \
+            --patch "$PATCH" --skip-signing --out src
+      - name: Setup rustup
+        run: |
+          rustup update stable
+          rustup target add aarch64-linux-android x86_64-linux-android
+          rustup toolchain install nightly-2026-09-23 --profile minimal --component rust-src
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with: { ndk-version: r29 }
+      - name: Build ksuinit (aarch64)
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          cd src
+          source .github/scripts/setup-rust-build.sh aarch64-linux-android 26
+          BUILTINS="$($CLANG_PATH --print-resource-dir)/lib/linux/libclang_rt.builtins-aarch64-android.a"
+          test -f "$BUILTINS"
+          export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wno-unused-command-line-argument -C link-arg=$BUILTINS"
+          cargo build --package ksuinit --target=aarch64-linux-android --release
+      - name: Build ksuinit (x86_64)
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          cd src
+          source .github/scripts/setup-rust-build.sh x86_64-linux-android 26
+          BUILTINS="$($CLANG_PATH --print-resource-dir)/lib/linux/libclang_rt.builtins-x86_64-android.a"
+          test -f "$BUILTINS"
+          export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wno-unused-command-line-argument -C link-arg=$BUILTINS"
+          cargo build --package ksuinit --target=x86_64-linux-android --release
+      - name: Build ksuinit (riscv64)
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          cd src
+          source .github/scripts/setup-rust-build.sh riscv64-linux-android 35
+          BUILTINS="$($CLANG_PATH --print-resource-dir)/lib/linux/libclang_rt.builtins-riscv64-android.a"
+          test -f "$BUILTINS"
+          export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wno-unused-command-line-argument -C link-arg=$BUILTINS"
+          cargo +nightly-2026-09-23 build --config .github/riscv64-cargo.toml -Z build-std=std,panic_abort --package ksuinit --target=riscv64-linux-android --release
+      - name: Upload ksuinit (aarch64)
+        uses: actions/upload-artifact@v7
+        with: { name: ksu-ksuinit-aarch64, path: src/target/aarch64-linux-android/release/ksuinit, if-no-files-found: error }
+      - name: Upload ksuinit (x86_64)
+        uses: actions/upload-artifact@v7
+        with: { name: ksu-ksuinit-x86_64, path: src/target/x86_64-linux-android/release/ksuinit, if-no-files-found: error }
+      - name: Upload ksuinit (riscv64)
+        uses: actions/upload-artifact@v7
+        with: { name: ksu-ksuinit-riscv64, path: src/target/riscv64-linux-android/release/ksuinit, if-no-files-found: error }
+
+  # ---- ksud per target (bundles kernelsu.ko + ksuinit) ----------------------
+  ksud:
+    needs: [meta, lkm, ksuinit]
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-linux-android, x86_64-linux-android, riscv64-linux-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Materialize source
+        run: |
+          tools/backend-refresh/prepare_source.sh \
+            --repo "$UPSTREAM_REPO" --sha "${{ needs.meta.outputs.upstream_sha }}" \
+            --patch "$PATCH" --skip-signing --out src
+      - name: Setup Rust
+        run: |
+          if [ "${{ matrix.target }}" = "riscv64-linux-android" ]; then
+            rustup toolchain install nightly-2026-09-23 --profile minimal --component rust-src
+          else
+            rustup update stable
+            rustup target add ${{ matrix.target }}
+          fi
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with: { ndk-version: r29 }
+      - name: Download this backend's LKM + ksuinit artifacts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: ksu-*
+          path: dl
+      - name: Stage LKMs + ksuinit into ksud bin
+        run: |
+          cd src
+          mkdir -p userspace/ksud/bin/aarch64 userspace/ksud/bin/x86_64 userspace/ksud/bin/riscv64
+          cp ../dl/ksu-aarch64-android*-lkm/*_kernelsu.ko userspace/ksud/bin/aarch64/
+          cp ../dl/ksu-x86_64-android*-lkm/*_kernelsu.ko userspace/ksud/bin/x86_64/
+          cp ../dl/ksu-ksuinit-aarch64/ksuinit userspace/ksud/bin/aarch64/
+          cp ../dl/ksu-ksuinit-x86_64/ksuinit userspace/ksud/bin/x86_64/
+          cp ../dl/ksu-ksuinit-riscv64/ksuinit userspace/ksud/bin/riscv64/
+          chmod +x userspace/ksud/bin/*/ksuinit || true
+      - name: Build ksud
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          cd src
+          if [ "${{ matrix.target }}" = "riscv64-linux-android" ]; then
+            source .github/scripts/setup-rust-build.sh riscv64-linux-android 35
+            cargo +nightly-2026-09-23 build --config .github/riscv64-cargo.toml -Z build-std=std,panic_abort --target "$TRIPLE" --release --manifest-path ./userspace/ksud/Cargo.toml
+          else
+            source .github/scripts/setup-rust-build.sh ${{ matrix.target }} 26
+            cargo build --target "$TRIPLE" --release --manifest-path ./userspace/ksud/Cargo.toml
+          fi
+      - name: Upload ksud
+        uses: actions/upload-artifact@v7
+        with:
+          name: ksu-ksud-${{ matrix.target }}
+          path: src/target/${{ matrix.target }}/release/ksud
+          if-no-files-found: error
+
+  # ---- manager APK (bundles ksud via repack_apk.py, v2-only signed) -----------
+  manager:
+    needs: [meta, ksud]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Materialize source (+ signing)
+        run: |
+          tools/backend-refresh/prepare_source.sh \
+            --repo "$UPSTREAM_REPO" --sha "${{ needs.meta.outputs.upstream_sha }}" \
+            --patch "$PATCH" --keystore "$KEYSTORE" --storepass "$STOREPASS" --alias "$KEY_ALIAS" \
+            --out src
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Always resolve dependencies fresh. A partially-evicted Gradle cache
+          # left jar index entries without their jars ("Could not find ...jar").
+          cache-disabled: true
+      - name: Write gradle signing config
+        working-directory: src/manager
+        run: |
+          cp ../.signing/key.jks key.jks
+          {
+            echo "KEYSTORE_PASSWORD=$STOREPASS"
+            echo "KEY_ALIAS=$KEY_ALIAS"
+            echo "KEY_PASSWORD=$STOREPASS"
+            echo "KEYSTORE_FILE=key.jks"
+          } >> gradle.properties
+      - name: Build APK
+        working-directory: src/manager
+        run: bash "$GITHUB_WORKSPACE/tools/backend-refresh/gradlew_retry.sh" clean assembleRelease
+      - name: Download ksud (3 targets)
+        uses: actions/download-artifact@v7
+        with: { pattern: ksu-ksud-*, path: dl }
+      - name: Repack + v2-only resign (bundle ksud)
+        run: |
+          set -e
+          cd src
+          # Strip Gradle's v1 JAR signature before repacking so the v2-only
+          # apksigner pass in repack_apk.py leaves no META-INF/MANIFEST.MF.
+          APK=$(find manager/app/build/outputs/apk/release -name '*.apk' | head -1)
+          [ -n "$APK" ] || { echo "::error::Gradle release APK missing"; exit 1; }
+          zip -d "$APK" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' >/dev/null 2>&1 || true
+          for t in aarch64-linux-android x86_64-linux-android riscv64-linux-android; do
+            mkdir -p target/$t/release
+            K=$(find "../dl/ksu-ksud-$t" -type f -name ksud | head -1)
+            [ -n "$K" ] || { echo "::error::ksud missing for $t"; exit 1; }
+            cp -f "$K" target/$t/release/ksud
+          done
+          cp .signing/key.jks key.jks
+          VER="${{ needs.meta.outputs.driver_version }}"
+          SHORT="${{ needs.meta.outputs.upstream_short }}"
+          python3 repack_apk.py repack \
+            -b release -t release \
+            -a arm64-v8a -a x86_64 -a riscv64 \
+            -K key.jks -A "$KEY_ALIAS" -P "$STOREPASS" -S "$STOREPASS" --strip \
+            -n "KernelSU-Samsung_${VER}-${SHORT}_universal"
+          ls -la dist
+          APK=$(find dist -name 'KernelSU-Samsung_*.apk' | head -1)
+          BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/*/ | sort -V | tail -1)
+          "${BT}apksigner" verify --verbose --print-certs "$APK" | sed -n '1,12p'
+          if unzip -l "$APK" | grep -q 'META-INF/MANIFEST.MF'; then echo "::error::v1 MANIFEST.MF still present"; exit 1; fi
+      - name: Upload manager APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: ksu-manager-apk
+          path: src/dist/KernelSU-Samsung_*.apk
+          if-no-files-found: error

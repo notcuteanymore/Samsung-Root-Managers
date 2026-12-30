@@ -1,0 +1,17 @@
+{
+  "backend_id": "kernelsu",
+  "display_name": "KernelSU (Samsung)",
+  "upstream_repo": "tiann/KernelSU",
+  "upstream_branch": "main",
+  "last_built_sha": "",
+  "last_built_short": "",
+  "driver_version": "",
+  "uapi_version": "",
+  "version_name": "",
+  "manager_version_code": "",
+  "cert_size_hex": "0x356",
+  "cert_hash": "38afb814f7a4010e60649a5e86787dd2b8169dbb315cfc4f46911d323f014262",
+  "release_updated_utc": "",
+  "last_run_utc": "",
+  "assets": []
+}
