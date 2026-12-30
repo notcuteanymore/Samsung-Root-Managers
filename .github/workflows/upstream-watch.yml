@@ -27,7 +27,7 @@ permissions:
   actions: write   # dispatch the refresh workflow + read its run status
 
 concurrency:
-  group: upstream-watch
+  group: upstream-watch-2
   cancel-in-progress: false
 
 env:
