@@ -1,12 +1,11 @@
 # SusFS Guard Autoload (Samsung)
 
 A small KernelSU module that loads the **fork-agnostic SusFS guard LKM** matching
-your device's KMI, so SusFS works under **any** of the Samsung manager builds —
-KernelSU Next, BakaSU, or FinaSU — not just KernelSU Next.
+your device's KMI, so SusFS works under the Samsung KernelSU build.
 
 The guard LKM is self-contained: it reconstructs kernel symbols at runtime and
-resolves whichever KernelSU fork is loaded, so one module serves all three
-managers.
+resolves the loaded KernelSU build's allow predicate, so no specific fork is
+linked at build time.
 
 ## Install
 
@@ -33,9 +32,7 @@ It is idempotent — it will not load a second copy without a reboot.
 SusFS loads and the RKP-safe features work: **mount/stat hiding** and
 **symbol / cmdline spoofing**. The features that require writing RKP-protected
 kernel tables — **SUS path visibility** and **priority-UID filtering** — remain
-blocked by Samsung's RKP, the same ceiling that applies to KernelSU Next here.
-This brings BakaSU and FinaSU to parity with KernelSU Next's SusFS-on-Samsung
-behaviour; it does not defeat RKP.
+blocked by Samsung's RKP; the guard does not defeat RKP.
 
 ## Tuning (optional)
 

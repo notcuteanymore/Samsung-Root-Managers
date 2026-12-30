@@ -2,10 +2,9 @@
 #
 # load-susfs.sh — load the KMI-matched, fork-agnostic SusFS guard LKM.
 #
-# Works under any KernelSU-family manager (KernelSU Next, BakaSU, FinaSU): the
-# guard module resolves the loaded manager's allow predicate at run time, so it
-# does not link against a specific fork. Safe to run more than once — it refuses
-# to load a second copy without a reboot.
+# Works under KernelSU: the guard module resolves the manager's allow predicate
+# at run time, so it does not link against a specific build. Safe to run more
+# than once — it refuses to load a second copy without a reboot.
 #
 # Called automatically from post-fs-data.sh / service.sh (gated by the module's
 # enable/disable toggle in your manager), and can also be run by hand:

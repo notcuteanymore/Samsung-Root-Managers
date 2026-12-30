@@ -5,7 +5,7 @@
 SKIPUNZIP=0
 
 ui_print "- SusFS Guard Autoload (Samsung)"
-ui_print "- Fork-agnostic: KernelSU Next / BakaSU / FinaSU"
+ui_print "- Fork-agnostic guard for KernelSU"
 
 # Report the KMI this device will use, and whether a guard is bundled for it.
 REL=$(uname -r)
