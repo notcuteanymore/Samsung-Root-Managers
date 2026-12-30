@@ -1,4 +1,4 @@
-# KernelSU (Samsung)
+# Samsung-Root-Managers
 
 Continuously-rebuilt **KernelSU** manager app patched to run on the **Samsung
 Galaxy S26 Ultra** (SM-S948U1 · One UI 9.5 · Android 17 · Knox 3.15 · kernel
