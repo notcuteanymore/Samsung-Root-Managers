@@ -1,14 +1,14 @@
 name: Build SusFS guard module (shared)
 
 # Builds the fork-agnostic SusFS guard LKM (susfs_guard_lkm.ko) for every KMI
-# once, and packages the "SusFS Guard Autoload" KernelSU module. The same module
-# is attached to all three backend releases: the guard resolves whichever
-# KernelSU fork is loaded at runtime, so one build serves KernelSU Next, BakaSU
-# and FinaSU.
+# once, and packages the "SusFS Guard Autoload" KernelSU module. The module is
+# attached to the kernelsu-samsung release; the guard resolves whichever
+# KernelSU driver is loaded at runtime, so one build serves the manager.
 #
 # Source is KernelSU-Next (where the guard LKM is maintained), pinned to a known-
-# good commit and built with this repo's Samsung patch (which adapts the guard's
-# symbol resolver for locked Samsung kernels). Bump SUSFS_SOURCE_SHA to update.
+# good commit and built with this repo's Samsung guard patch (which adapts the
+# guard's symbol resolver for locked Samsung kernels). Bump SUSFS_SOURCE_SHA to
+# update.
 
 on:
   workflow_call:
@@ -31,12 +31,11 @@ on:
 
 env:
   SUSFS_SOURCE_REPO: KernelSU-Next/KernelSU-Next
-  SUSFS_PATCH: patches/kernelsu-next-samsung.patch
+  SUSFS_PATCH: patches/susfs-guard-samsung.patch
   # Pinned known-good guard source. Bump deliberately; the guard is a stable,
   # manager-independent component and should not track dev HEAD blindly.
-  # Must stay in sync with the base that patches/kernelsu-next-samsung.patch
-  # applies onto (targets.json kernelsu-next.patch_base), or prepare_source
-  # rejects the patch here even while the manager build succeeds.
+  # Must stay in sync with the base that patches/susfs-guard-samsung.patch
+  # applies onto, or prepare_source rejects the patch here.
   SUSFS_SOURCE_SHA: 5f62366c8d74fafea80c6911068fdc37b1cc7312
 
 jobs:
