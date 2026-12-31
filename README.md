@@ -9,40 +9,6 @@ The upstream [tiann/KernelSU@main](https://github.com/tiann/KernelSU/tree/main)
 source is tracked automatically and rebuilt whenever it changes, then published
 to a rolling GitHub release.
 
-## Tested device — Samsung Galaxy A34 5G
-
-The release has been verified end-to-end on a Galaxy A34 5G running the current
-One UI 9 / Android 17 firmware. That firmware uses Linux `6.6.127` with the
-`android15-6.6` KMI (4K pages), so the matching kernel module is
-`android15-6.6_kernelsu.ko`.
-
-| Spec | Galaxy A34 5G |
-| --- | --- |
-| **Models** | `SM-A346B`, `SM-A346B/DS`, `SM-A346E`, `SM-A346M`, `SM-A346N`, `SM-A3460` |
-| **Announced / released** | March 2023 |
-| **Display** | 6.6" Super AMOLED, 1080 × 2340 (FHD+), 120 Hz, 1000 nits (HBM), Gorilla Glass 5 |
-| **Chipset** | MediaTek Dimensity 1080 (`MT6877V`, 6 nm) |
-| **CPU** | Octa-core: 2× 2.6 GHz Cortex-A78 + 6× 2.0 GHz Cortex-A55 |
-| **GPU** | Arm Mali-G68 MC4 |
-| **RAM / storage** | 6 or 8 GB RAM · 128 or 256 GB storage · microSD up to 1 TB (shared SIM slot) |
-| **Rear cameras** | 48 MP main (f/1.8, OIS) + 8 MP ultrawide (123°, f/2.2) + 5 MP macro (f/2.4) |
-| **Front camera** | 13 MP (f/2.2) |
-| **Video** | Rear 4K@30 / 1080p@30–60 fps; front 4K@30 fps |
-| **Battery** | 5000 mAh (non-removable), 25 W wired charging |
-| **OS / updates** | Android 13 (One UI 5.1) at launch, up to Android 17 (One UI 9); 4 OS upgrades, security updates until March 2028 |
-| **Kernel (current firmware)** | Linux `6.6.127`, KMI `android15-6.6`, 4K pages |
-| **Dimensions / weight** | 161.3 × 78.1 × 8.2 mm · 199 g |
-| **Build / protection** | Gorilla Glass 5 front, plastic frame and back, IP67 dust/water resistance |
-| **Connectivity** | 5G, Wi-Fi 5 (802.11 a/b/g/n/ac dual-band), Bluetooth 5.3, NFC (market dependent), USB-C 2.0, dual Nano-SIM |
-| **Audio / biometrics** | Stereo speakers, no 3.5 mm jack; under-display optical fingerprint sensor |
-| **Colors** | Awesome Graphite (Black), Awesome Lime (Light Green), Awesome Silver, Awesome Violet |
-
-> The Galaxy A34 5G originally shipped on a 4.19 pre-GKI kernel (early Android
-> 13/14 firmware), which is outside this 5.10–6.18 GKI matrix. Samsung's current
-> Android 16/17 firmware moved it to Linux 6.6 (`android15-6.6`), which is
-> supported. The patch set was originally developed for the Galaxy S26 Ultra
-> (`SM-S948U1`; `android16-6.12`); the full KMI matrix covers both devices.
-
 ## Release
 
 | Backend | Rolling release | Upstream |
