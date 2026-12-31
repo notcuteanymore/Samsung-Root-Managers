@@ -32,10 +32,12 @@ def md(s: Path) -> str:
     lines.append(f"# {st.get('display_name','')}")
     lines.append("")
     lines.append(
-        "Rolling, continuously-rebuilt build of this manager with the Galaxy "
-        "S26 Ultra (SM-S948U1) Samsung KDP/RKP/DEFEX late-load compatibility "
-        "patches applied. This release is updated in place — the download links "
-        "below always point at the newest build."
+        "Rolling, continuously-rebuilt build of this manager for Samsung Galaxy "
+        "devices, with the Samsung KDP/RKP/DEFEX late-load compatibility "
+        "patches applied — tested on the Galaxy A34 5G (SM-A346 family · "
+        "Android 17 / One UI 9 · kernel 6.6.127 · KMI android15-6.6). This "
+        "release is updated in place — the download links below always point "
+        "at the newest build."
     )
     lines.append("")
     lines.append("| Field | Value |")
@@ -69,7 +71,7 @@ def md(s: Path) -> str:
         "manager; uninstall those first."
     )
     lines.append("")
-    lines.append("### Install (Galaxy S26 Ultra)")
+    lines.append("### Install (Samsung Galaxy devices)")
     lines.append("")
     lines.append(
         "1. Download the `arm64-v8a` manager APK below and install it. Uninstall "
@@ -77,9 +79,13 @@ def md(s: Path) -> str:
         "upstream, so Android will reject an in-place update."
     )
     lines.append(
-        "2. Load the matching `android16-6.12_kernelsu.ko` late (e.g. DirtyFrag), "
-        "then **fully reboot and re-load** before relying on it — a manager "
-        "update alone does not replace the loaded kernel module."
+        "2. Check your kernel KMI (`uname -r`) and load the matching "
+        "`<KMI>_kernelsu.ko` late (e.g. with DirtyFrag). All 9 KMIs are embedded "
+        "in `ksud`, which picks the right one automatically; on the tested "
+        "Galaxy A34 5G (Android 17 / One UI 9) the kernel is `6.6.127` with KMI "
+        "`android15-6.6`, so use `android15-6.6_kernelsu.ko`. Then **fully "
+        "reboot and re-load** before relying on it — a manager update alone "
+        "does not replace the loaded kernel module."
     )
     lines.append(
         "3. *(Optional)* For SusFS, install `susfs-guard-autoload.zip` (attached "
@@ -102,7 +108,8 @@ def md(s: Path) -> str:
     )
     lines.append(
         "- These are automated builds. They are **not** hardware-validated by CI; "
-        "the on-device result is your responsibility."
+        "the current release was verified on the Galaxy A34 5G (Android 17 / "
+        "One UI 9). The on-device result is your responsibility."
     )
     lines.append("")
     lines.append("_Generated automatically by the Samsung KernelSU refresh workflow._")
