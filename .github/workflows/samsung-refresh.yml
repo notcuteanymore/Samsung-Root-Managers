@@ -1,7 +1,7 @@
 name: Samsung KernelSU refresh
 
 # Daily: check upstream KernelSU. If it moved, mirror upstream into
-# upstream-kernelsu, rebuild the S26 Ultra manager (+ ksud + .ko) with this
+# upstream-kernelsu, rebuild the Samsung manager (+ ksud + .ko) with this
 # repository's signing certificate, and update the kernelsu-samsung rolling
 # release. If nothing moved, only the "last successful run" timestamp in the
 # release is refreshed.

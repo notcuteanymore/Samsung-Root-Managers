@@ -72,9 +72,10 @@ heartbeat. Tune the quiet period via `DEBOUNCE_SECONDS` in `upstream-watch.yml`.
 
 ## Patch sets
 
-`patches/kernelsu-samsung.patch` is the diff that makes KernelSU boot-safe on the
-Galaxy S26 Ultra (SM-S948U1): the Samsung KDP/RKP/DEFEX late-load compat layer,
-the `__nocfi` CFI fix, the kprobe-redirect SELinux hiding, and the `ksud`
+`patches/kernelsu-samsung.patch` is the diff that makes KernelSU boot-safe on
+Samsung Galaxy devices (tested on the Galaxy A34 5G; originally developed for
+the Galaxy S26 Ultra, SM-S948U1): the Samsung KDP/RKP/DEFEX late-load compat
+layer, the `__nocfi` CFI fix, the kprobe-redirect SELinux hiding, and the `ksud`
 late-load staging. It is applied with `git apply`, falling back to a
 **conflict-free 3-way merge** against the upstream base blobs (the build uses a
 full clone, so those blobs are present). A real conflict **stops the run before

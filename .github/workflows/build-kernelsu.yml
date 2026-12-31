@@ -1,7 +1,7 @@
 name: Build KernelSU (Samsung)
 
 # Reusable build for the official KernelSU (tiann/KernelSU) manager with Galaxy
-# S26 Ultra (KDP/RKP/DEFEX late-load) compatibility. Mirrors KernelSU's own CI
+# Samsung Galaxy devices (KDP/RKP/DEFEX late-load) compatibility. Mirrors KernelSU's own CI
 # (DDK LKM + ksuinit + ksud + gradle + repack_apk.py v2-only resign), but
 # re-materializes fresh upstream @ inputs.upstream_sha, re-applies this repo's
 # Samsung patch set, and signs with this repository's own certificate.

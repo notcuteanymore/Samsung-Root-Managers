@@ -3,7 +3,7 @@
 # prepare_source.sh — materialize a Samsung-compatible manager source tree.
 #
 # Clones an upstream manager repo at a pinned commit, re-applies this repo's
-# Samsung (Galaxy S26 Ultra: KDP/RKP/DEFEX late-load) patch set on top of it,
+# Samsung (Galaxy devices: KDP/RKP/DEFEX late-load) patch set on top of it,
 # swaps in the backend's dedicated signing certificate, and emits the version
 # metadata the release notes need.
 #
