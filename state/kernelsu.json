@@ -12,7 +12,7 @@
   "cert_size_hex": "0x356",
   "cert_hash": "38afb814f7a4010e60649a5e86787dd2b8169dbb315cfc4f46911d323f014262",
   "release_updated_utc": "2026-12-31 12:51 UTC",
-  "last_run_utc": "2026-12-31 12:51 UTC",
+  "last_run_utc": "2027-01-01 13:06 UTC",
   "assets": [
     "KernelSU-Samsung_32790-0225fe27_universal.apk",
     "SHA256SUMS",
